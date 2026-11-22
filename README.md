@@ -1,7 +1,7 @@
 # locket
 
 ```
-  [Dilly]  locket  v1.0.0
+  [Bastion]  locket  v1.0.0
 
            Your passwords, locked with
            one master password.
@@ -11,7 +11,7 @@
 Copy a password with one click (it clears itself off the clipboard), make strong new ones, see
 2-step codes, and find out which passwords are weak, used twice, or leaked. Unlock with Touch ID.
 
-Dilly the armadillo potters about the desert at the bottom of the window, and curls up into a ball
+Bastion the armadillo potters about the desert at the bottom of the window, and curls up into a ball
 when locket locks.
 
 ## Get it
@@ -34,6 +34,8 @@ Spotlight, run once: `locket on`.
 | Add one | **Add** (⌘N): the website, your username, the password. **Make one for me** makes a strong one |
 | Use one | Search (⌘F), then **Copy** the username and password. Return in the search box copies the first one's password |
 | Quickly, from anywhere | Click the **armadillo in the menu bar** (or ⌃⌥L) for the side panel |
+| See them by account | **Accounts**: every email or username you sign up with, and the logins that use it |
+| Fill in passwords on websites | **locket in Chrome** (below): your logins drop down under the boxes, like Chrome's own |
 | 2-step codes | Paste a website's 2-step key in **2-step key**, and locket shows the 6-digit codes |
 | Make a password | **Make a password**: random characters, or words that are easy to type |
 | Check your passwords | **Check-up**: leaked, used more than once, easy to guess |
@@ -53,6 +55,22 @@ Spotlight, run once: `locket on`.
   passwords only reach the window one at a time, when you ask to see or copy one.
 - Copied passwords are marked as secret, so clipboard keepers (like magpie) don't keep them, and
   they're wiped from the clipboard after 30 seconds.
+
+### locket in Chrome
+
+A small Chrome extension that comes with locket. On a website, click the username or password box
+and your saved logins drop down; pick one and it's filled in. On sign-up pages it offers a strong
+password. After you sign in or sign up, it asks **Save this password in locket?** (or **Update**
+when the password changed).
+
+Set it up once: in locket, open **locket in Chrome** and follow the six steps (or run
+`locket chrome`). It goes into Chrome with **Load unpacked**, so Chrome needs Developer mode; on a
+school-managed Chrome that may be switched off, and then it can't be added.
+
+It only talks to locket on this computer, with a key it got when you typed the code from locket.
+It only fills in passwords on secure (https) pages, only for the website each login was saved for
+(a login for `accounts.google.com` shows on `mail.google.com`, never on look-alike sites), and
+Chrome tells it which website a page is on, so a page can't ask for another site's passwords.
 
 ### Touch ID
 

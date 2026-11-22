@@ -4,13 +4,13 @@
 
 const path = require('path');
 const { home } = require('./vault');
-const Dilly = require('./armadillo');
+const Bastion = require('./armadillo');
 const Mac = require('./macos')({ app: 'locket', label: 'dev.dpatel7.locket', home });
 
 const SCRIPT = path.join(__dirname, '..', 'bin', 'locket.js');
 const panel = require('./panel')({
   app: 'locket', home, title: 'locket', width: 380, height: 620, tooltip: 'locket: your passwords',
-  icon: { grid: Dilly.MINI, ink: Dilly.INK },
+  icon: { grid: Bastion.MINI, ink: Bastion.INK },
 });
 
 function setUp(version, combo = '^~l') {

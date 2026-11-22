@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const A = require('./ansi');
 const Sprite = require('./sprite');
-const Dilly = require('./armadillo');
+const Bastion = require('./armadillo');
 const Vault = require('./vault');
 const pkg = require('../package.json');
 
@@ -28,13 +28,14 @@ const HELP = `
   locket panel            the side panel
   locket import <file>    bring passwords in from Chrome, Safari, Firefox, Bitwarden, 1Password, LastPass
   locket lock             lock it now
+  locket chrome           put locket for Chrome in your home folder, with the steps to add it
   locket touchid off      stop using Touch ID to unlock
   locket doctor           check every part, if something doesn't work
   locket off · update · uninstall · help · --version
 `;
 
 function intro(lines, ball = false) {
-  const art = ball ? Sprite.picture(Dilly.BALL, Dilly.BALL, Dilly.INK_NIGHT) : Sprite.picture(Dilly.BIG, Dilly.MINI, Dilly.INK_NIGHT);
+  const art = ball ? Sprite.picture(Bastion.BALL, Bastion.BALL, Bastion.INK_NIGHT) : Sprite.picture(Bastion.BIG, Bastion.MINI, Bastion.INK_NIGHT);
   const w = A.vwidth(art[0] || '');
   out('');
   for (let i = 0; i < Math.max(art.length, lines.length); i++) out('  ' + (art[i] || ' '.repeat(w)) + '   ' + (lines[i] || ''));
@@ -135,7 +136,7 @@ async function main(argv) {
   if (!['serve', 'uninstall', 'off', '--version', '-v', 'version', 'help', '--help', '-h'].includes(cmd)) ensureCurrent();
   switch (cmd) {
     case undefined: case 'open': {
-      intro(['', `${orange('locket')} ${dim('v' + pkg.version)}`, '', 'Your passwords, locked with', 'one master password.', '', dim(Vault.exists() ? 'Dilly keeps them safe.' : "Let's make your vault.")]);
+      intro(['', `${orange('locket')} ${dim('v' + pkg.version)}`, '', 'Your passwords, locked with', 'one master password.', '', dim(Vault.exists() ? 'Bastion keeps them safe.' : "Let's make your vault.")]);
       const s = await openWindow();
       if (s) { process.on('SIGINT', async () => { await s.close(); out(dim('\n  locket is locked and closed.')); process.exit(0); }); await new Promise(() => {}); }
       out(`  ${ok('✓')} locket is open.`);
@@ -241,6 +242,18 @@ async function main(argv) {
         const a = await line(`  That file has your passwords in plain text. Delete it now? ${dim('(y/N)')} `);
         if (/^y/i.test(a)) { fs.rmSync(f); out(`  ${ok('✓')} Deleted. ${dim('Empty the Bin too, if it went there.')}`); }
       }
+      return;
+    }
+    case 'chrome': case 'extension': {
+      const where = require('./server').copyExtension();
+      out(`\n  ${ok('✓')} locket for Chrome is in your home folder: ${bold(where)}\n`);
+      out('  To add it to Chrome (once):');
+      out(`    1. In Chrome's address bar, type ${bold('chrome://extensions')} and press Return.`);
+      out(`    2. Turn on ${bold('Developer mode')} (top right).`);
+      out(`    3. Click ${bold('Load unpacked')} and pick the ${bold('locket for Chrome')} folder.`);
+      out('    4. Click the puzzle piece in the toolbar, then the pin next to locket.');
+      out(`    5. In locket, open ${bold('locket in Chrome')} › ${bold('Show a code')}, and type it into the locket button.\n`);
+      if (MAC) require('child_process').spawn('open', ['-R', path.join(where, 'manifest.json')], { stdio: 'ignore', detached: true }).unref();
       return;
     }
     case 'touchid': case 'touch': {

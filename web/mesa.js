@@ -1,12 +1,12 @@
 /* mesa.js: a strip of desert along the bottom of locket's window.
  *
  * Flat-topped mesas striped yellow to red, saguaro cacti, sand. By day a
- * pixel sun; by night a crescent moon and stars, the rock gone dusky. Dilly
+ * pixel sun; by night a crescent moon and stars, the rock gone dusky. Bastion
  * the armadillo potters about while locket is unlocked (and stops to sniff);
  * now and then a tumbleweed rolls through. The page's own background shows
  * through behind it all.
  *
- *   Desert.start(canvas, { night: () => bool, dilly: () => bool })
+ *   Desert.start(canvas, { night: () => bool, bastion: () => bool })
  */
 (function (root) {
   'use strict';
@@ -55,9 +55,9 @@
   };
   ART.INK_NIGHT = Object.assign({}, ART.INK, { k: '#6b5446', e: '#1a1310', n: '#1a1310' });
   ART.WALK = ART.BIG.slice(0, 9).concat(['.kTk..kHHk.kHHk..kHHk.kHHkkkkkk', 'kTk...kHHk.kHHk..kHHk..kHHk....', 'tk.....kk...kk....kk....kk.....']);
-  // the small Dilly, walking (two steps)
+  // the small Bastion, walking (two steps)
   ART.MINI2 = ART.MINI.slice(0, 6).concat(['tkkkHHk.kHHkkkkk', '....kk...kk.....']);
-  root.DillyArt = ART;
+  root.BastionArt = ART;
 
   var DAY = { bands: ['#ffd23f', '#ffae1a', '#ff8a1f', '#f2541b', '#d9480f'], edge: '#b8471a', sand: ['#ecd7ad', '#e2c999', '#d9bd88'], cactus: ['#5b9a55', '#447d42'], rock: '#c9a77a', sun: '#ffd23f', weed: '#b08d57' };
   var NIGHT = { bands: ['#6b5a2c', '#6b4e22', '#6a4120', '#5e301c', '#4f2617'], edge: '#3a1f14', sand: ['#2b251d', '#262019', '#211c16'], cactus: ['#2c4a2c', '#213a22'], rock: '#3d3428', moon: '#f1ecd8', star: '#e8e4d6', weed: '#4a3d2a' };
@@ -65,7 +65,7 @@
 
   function start(cv, opts) {
     opts = opts || {};
-    var dilly = opts.dilly || function () { return true; };
+    var bastion = opts.bastion || function () { return true; };
     var small = !!opts.small;
     function build(o) {
       var W = o.W, H = o.H, rnd = o.rnd, P = o.night ? NIGHT : DAY;
@@ -132,8 +132,8 @@
         PS.sprite(g, WEED[Math.floor(t * 6) % 2], w.x, S.ground - 5 - hop, { k: P.weed }, false);
         if (w.x > S.W + 10) { w.x = -10; w.wait = 25 + S.rnd() * 40; }
       }
-      // Dilly
-      if (!dilly()) return;
+      // Bastion
+      if (!bastion()) return;
       var D = S.d, art = small ? [ART.MINI, ART.MINI2] : [ART.BIG, ART.WALK], dw = art[0][0].length;
       if (D.sniff > 0) D.sniff -= dt;
       else {

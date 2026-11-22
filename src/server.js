@@ -14,6 +14,8 @@ const Keychain = require('./keychain');
 const Clip = require('./clip');
 const Importer = require('./importer');
 const Strength = require('../web/strength');
+const Sites = require('./sites');
+const crypto = require('crypto');
 const pkg = require('../package.json');
 
 const WEB = path.join(__dirname, '..', 'web');
@@ -26,6 +28,20 @@ const prefsFile = () => path.join(home(), 'prefs.json');
 function prefs() { try { return { ...PREFS, ...JSON.parse(fs.readFileSync(prefsFile(), 'utf8')) }; } catch { return { ...PREFS }; } }
 function setPrefs(p) { fs.mkdirSync(home(), { recursive: true, mode: 0o700 }); fs.writeFileSync(prefsFile(), JSON.stringify({ ...prefs(), ...p }, null, 1), { mode: 0o600 }); return prefs(); }
 const oops = (msg, status = 400) => Object.assign(new Error(msg), { status });
+
+// ── locket in Chrome: browsers that paired with a code, each with its own key ──
+const chromeFile = () => path.join(home(), 'chrome.json');
+function browsers() { try { const b = JSON.parse(fs.readFileSync(chromeFile(), 'utf8')); return Array.isArray(b) ? b : []; } catch { return []; } }
+function setBrowsers(list) { fs.mkdirSync(home(), { recursive: true, mode: 0o700 }); fs.writeFileSync(chromeFile(), JSON.stringify(list, null, 1), { mode: 0o600 }); }
+const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+/** Where locket for Chrome lives in the app, and where it's put for you to load into Chrome. */
+const EXT_SRC = path.join(__dirname, '..', 'extension');
+const extHome = () => path.join(require('os').homedir(), 'locket for Chrome');
+function copyExtension() {
+  fs.rmSync(extHome(), { recursive: true, force: true });
+  fs.cpSync(EXT_SRC, extHome(), { recursive: true });
+  return extHome();
+}
 
 /** What the list shows: no passwords or 2-step keys (those come one at a time, when asked). */
 function listView(items) {
@@ -42,6 +58,7 @@ function listView(items) {
 async function start({ port, log = (s) => process.stdout.write(`${new Date().toLocaleTimeString()}  ${s}\n`) } = {}) {
   let key = null, data = null, last = 0, fails = 0, waitUntil = 0;
   let leaks = {}; // id → times seen in breaches (from the last check)
+  let pairing = null; // { code, until, tries } while the "locket in Chrome" code is showing
   const sec = secret();
   let server;
   for (const p of port != null ? [port] : [8761, 8771, 8781, 0]) {
@@ -50,12 +67,15 @@ async function start({ port, log = (s) => process.stdout.write(`${new Date().toL
         port: p, secret: sec, web: WEB, header: 'x-locket',
         config: (req, url) => ({ version: pkg.version, mac: process.platform === 'darwin', panel: url.searchParams.get('panel') === '1' }),
         api: (what, body) => api(what, body || {}),
+        outside: (req, res, url, send) => chrome(req, url, send),
       });
       break;
     } catch (e) { if (e.code !== 'EADDRINUSE') throw e; }
   }
   if (!server) throw new Error("locket couldn't find a free port.");
   fs.writeFileSync(portFile(), String(server.port), { mode: 0o600 });
+  // keep the copy of locket for Chrome in your home folder up to date (Chrome picks it up when it restarts)
+  try { if (fs.existsSync(extHome()) && JSON.parse(fs.readFileSync(path.join(extHome(), 'manifest.json'), 'utf8')).version !== pkg.version) copyExtension(); } catch { /* fine */ }
   try { const P = require('./mac').panel; P.setUrl(`${server.url}?panel=1`); if (P.status().running) P.reload(); } catch (e) { log(`side panel: ${e.message}`); }
 
   function lock() { if (key) key.fill(0); key = null; data = null; leaks = {}; }
@@ -68,6 +88,77 @@ async function start({ port, log = (s) => process.stdout.write(`${new Date().toL
   // lock after a quiet while
   const timer = setInterval(() => { if (key && Date.now() - last > prefs().lockAfter * 60000) { lock(); log('locked (quiet for a while)'); } }, 15000);
   timer.unref();
+
+  // ── locket for Chrome talks to these (outside the secret address; it brings the key it got when you paired) ──
+  async function chrome(req, url, send) {
+    if (!url.pathname.startsWith('/ext/')) return false;
+    // only a browser extension can send this Origin; websites can't pretend to be one
+    if (req.method !== 'POST' || !/^chrome-extension:\/\/[a-p]{32}$/.test(String(req.headers.origin || ''))) { send(403, { error: 'not allowed' }); return true; }
+    const chunks = []; let size = 0;
+    for await (const c of req) { size += c.length; if (size > 64 * 1024) { send(413, { error: 'too big' }); return true; } chunks.push(c); }
+    let b = {};
+    try { b = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; } catch { send(400, { error: 'not JSON' }); return true; }
+    const what = url.pathname.slice(5);
+    if (what === 'pair') {
+      if (!pairing || Date.now() > pairing.until) { send(400, { error: 'Show a new code in locket first: locket in Chrome › Show a code.' }); return true; }
+      if (String(b.code || '').replace(/\D/g, '') !== pairing.code) {
+        if (++pairing.tries >= 5) pairing = null;
+        send(401, { error: pairing ? "That's not the code locket shows." : 'Too many wrong codes. Show a new one in locket.' });
+        return true;
+      }
+      pairing = null;
+      const token = crypto.randomBytes(32).toString('hex');
+      const list = browsers();
+      list.push({ id: crypto.randomBytes(4).toString('hex'), hash: sha(token), name: String(b.name || 'Chrome').slice(0, 60), made: Date.now(), seen: Date.now() });
+      setBrowsers(list);
+      log(`locket in Chrome: paired (${b.name || 'Chrome'})`);
+      send(200, { token, version: pkg.version });
+      return true;
+    }
+    const list = browsers();
+    const me = list.find((x) => x.hash === sha(req.headers['x-locket-ext'] || ''));
+    if (!me) { send(401, { error: 'This browser isn\'t connected to locket any more. Connect it again from the locket button.' }); return true; }
+    if (Date.now() - (me.seen || 0) > 3600000) { me.seen = Date.now(); setBrowsers(list); }
+    const p = prefs();
+    const host = String(b.host || '').toLowerCase().slice(0, 253);
+    const out = (o) => { send(200, o); return true; };
+    if (what === 'status') return out({ unlocked: !!key, touch: p.touch, version: pkg.version });
+    if (what === 'unlock') {
+      if (!p.touch) { send(400, { error: 'Touch ID unlock is off. Open locket and type your master password.' }); return true; }
+      try { await api('unlock-touch', {}); return out({ unlocked: true }); } catch (e) { send(e.status || 400, { error: e.message }); return true; }
+    }
+    if (what === 'open') { require('./open').openWindow(server.url, { width: 1160, height: 780 }); return out({ ok: true }); }
+    if (what === 'generate') return out({ pass: Vault.generate({ length: 20 }) });
+    if (!key) return out({ locked: true, touch: p.touch });
+    last = Date.now();
+    const mine = () => data.items.filter((i) => !i.deleted && i.type === 'login' && i.url && Sites.sameSite(i.url, host));
+    if (what === 'logins') {
+      return out({ site: Sites.site(host), logins: mine().sort((a, x) => (x.used || 0) - (a.used || 0)).map((i) => ({ id: i.id, name: i.name, user: i.user, host: Vault.hostOf(i.url), hasPass: !!i.pass, hasTotp: !!i.totp })) });
+    }
+    if (what === 'fill') {
+      // a password only goes to a page on the website it was saved for
+      const i = mine().find((x) => x.id === b.id);
+      if (!i) { send(404, { error: 'locket has nothing saved for this website by that name.' }); return true; }
+      i.used = Date.now();
+      saveAll();
+      return out({ user: i.user, pass: i.pass, totp: i.totp ? (Vault.totp(i.totp) || {}).code : '' });
+    }
+    if (what === 'check' || what === 'save') {
+      const user = String(b.user || '').slice(0, 500), pass = String(b.pass || '').slice(0, 1000);
+      if (!pass || !host) { send(400, { error: 'Nothing to save.' }); return true; }
+      const same = mine().find((i) => i.user.trim().toLowerCase() === user.trim().toLowerCase());
+      const status = !same ? 'new' : same.pass === pass ? 'same' : 'update';
+      if (what === 'check' || status === 'same') return out({ status, id: same ? same.id : null });
+      let item;
+      if (same) { item = Vault.clean({ ...same, pass }, same); data.items[data.items.indexOf(same)] = item; delete leaks[item.id]; }
+      else { item = Vault.clean({ url: String(b.origin || `https://${host}`).slice(0, 500), name: Sites.nameFor(host), user, pass }); data.items.push(item); }
+      saveAll();
+      log(`locket in Chrome: ${status === 'new' ? 'saved' : 'updated'} a login for ${Sites.site(host)}`);
+      return out({ status: status === 'new' ? 'saved' : 'updated', id: item.id });
+    }
+    send(404, { error: `locket doesn't know "${what}".` });
+    return true;
+  }
 
   async function api(what, b) {
     const p = prefs();
@@ -181,6 +272,17 @@ async function start({ port, log = (s) => process.stdout.write(`${new Date().toL
         await Vault.unlock(String(b.master || '')).then((k) => k.fill(0)).catch(() => { throw oops("That's not your master password.", 401); });
         return { csv: Importer.toCsv(data.items), name: `locket-passwords-${new Date().toISOString().slice(0, 10)}.csv` };
       }
+      case 'chrome-code': {
+        pairing = { code: String(crypto.randomInt(0, 1000000)).padStart(6, '0'), until: Date.now() + 5 * 60000, tries: 0 };
+        return { code: pairing.code, until: pairing.until, browsers: browsers().map(({ hash, ...x }) => x) };
+      }
+      case 'chrome-list': return { browsers: browsers().map(({ hash, ...x }) => x), pairing: !!pairing && Date.now() < pairing.until, folder: fs.existsSync(extHome()) ? extHome() : '' };
+      case 'chrome-forget': setBrowsers(browsers().filter((x) => x.id !== b.id)); return { browsers: browsers().map(({ hash, ...x }) => x) };
+      case 'chrome-folder': {
+        const where = copyExtension();
+        if (process.platform === 'darwin') require('child_process').spawn('open', ['-R', path.join(where, 'manifest.json')], { stdio: 'ignore', detached: true }).unref();
+        return { folder: where };
+      }
       case 'prefs': {
         const ch = {};
         if ([1, 5, 15, 30, 60, 240].includes(Number(b.lockAfter))) ch.lockAfter = Number(b.lockAfter);
@@ -215,4 +317,4 @@ async function start({ port, log = (s) => process.stdout.write(`${new Date().toL
   };
 }
 
-module.exports = { start, runningPort, secret, prefs, setPrefs, listView };
+module.exports = { start, runningPort, secret, prefs, setPrefs, listView, copyExtension, extHome, browsers };

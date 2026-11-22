@@ -198,3 +198,60 @@ test('finding one from the terminal', () => {
   assert.strictEqual(find(items, 'git').length, 2);
   assert.strictEqual(find(items, 'zzz').length, 0);
 });
+
+test('which website a login belongs to', () => {
+  const S = require('../src/sites');
+  assert.strictEqual(S.site('mail.google.com'), 'google.com');
+  assert.strictEqual(S.site('www.bbc.co.uk'), 'bbc.co.uk');
+  assert.strictEqual(S.site('djp7.pythonanywhere.com'), 'djp7.pythonanywhere.com');
+  assert.ok(S.sameSite('https://accounts.google.com', 'mail.google.com'));
+  assert.ok(!S.sameSite('https://google.com', 'google.com.evil.example'));
+  assert.ok(!S.sameSite('https://alice.github.io', 'bob.github.io'));
+  assert.ok(S.sameSite('http://localhost:9301', 'localhost'));
+});
+
+test('locket for Chrome: pairing with a code, then only the right website gets a password', async () => {
+  process.env.LOCKET_HOME = tmp();
+  process.env.LOCKET_KEYCHAIN_FAKE = path.join(process.env.LOCKET_HOME, 'kc');
+  process.env.UNLOCK_FAKE = 'yes';
+  const Server = require('../src/server');
+  const s = await Server.start({ port: 0, log: () => {} });
+  const ORIGIN = 'chrome-extension://' + 'a'.repeat(32);
+  const ext = (what, body, { token, origin = ORIGIN } = {}) => fetch(`http://127.0.0.1:${s.port}/ext/${what}`, { method: 'POST', headers: { 'content-type': 'application/json', origin, ...(token ? { 'x-locket-ext': token } : {}) }, body: JSON.stringify(body || {}) }).then(async (r) => ({ status: r.status, ...(await r.json()) }));
+  try {
+    await s.api('create', { master: 'glossy-tapir-orbits-3', again: 'glossy-tapir-orbits-3' });
+    await s.api('save', { item: { url: 'https://accounts.example.com', user: 'me@x.com', pass: 'P1-long-enough!' } });
+    const other = (await s.api('save', { item: { url: 'https://other.example.org', user: 'me@x.com', pass: 'Other-pass-22' } })).id;
+    // a web page can't pretend to be the extension
+    assert.strictEqual((await ext('pair', { code: '123456' }, { origin: 'https://evil.example' })).status, 403);
+    assert.strictEqual((await ext('pair', { code: '123456' })).status, 400, 'no code showing yet');
+    const { code } = await s.api('chrome-code');
+    for (let i = 0; i < 5; i++) assert.strictEqual((await ext('pair', { code: '000000' === code ? '111111' : '000000' })).status, 401);
+    assert.strictEqual((await ext('pair', { code })).status, 400, 'five wrong codes throw the code away');
+    const fresh = (await s.api('chrome-code')).code;
+    const { token } = await ext('pair', { code: fresh, name: 'Chrome on this Mac' });
+    assert.ok(token && token.length === 64);
+    assert.strictEqual((await ext('pair', { code: fresh })).status, 400, 'a code works once');
+    assert.strictEqual((await ext('status', {}, { token: 'nope' })).status, 401);
+    const l = await ext('logins', { host: 'mail.example.com' }, { token });
+    assert.deepStrictEqual(l.logins.map((x) => x.user), ['me@x.com']);
+    assert.ok(!('pass' in l.logins[0]), 'the list never carries passwords');
+    assert.strictEqual((await ext('fill', { host: 'mail.example.com', id: l.logins[0].id }, { token })).pass, 'P1-long-enough!');
+    assert.strictEqual((await ext('fill', { host: 'mail.example.com', id: other }, { token })).status, 404, "another website's password isn't handed out");
+    // saving and updating
+    assert.strictEqual((await ext('check', { host: 'example.com', user: 'me@x.com', pass: 'P1-long-enough!' }, { token })).status, 'same');
+    assert.strictEqual((await ext('check', { host: 'example.com', user: 'ME@x.com', pass: 'changed-9!' }, { token })).status, 'update');
+    assert.strictEqual((await ext('save', { host: 'example.com', user: 'me@x.com', pass: 'changed-9!' }, { token })).status, 'updated');
+    assert.strictEqual((await ext('save', { host: 'new.site', origin: 'https://new.site', user: 'n', pass: 'np-123456' }, { token })).status, 'saved');
+    const items = (await s.api('items')).items;
+    assert.ok(items.some((i) => i.host === 'new.site'));
+    // locked: nothing comes out
+    await s.api('lock');
+    assert.deepStrictEqual((await ext('logins', { host: 'example.com' }, { token })).locked, true);
+    // disconnecting
+    await s.api('unlock', { master: 'glossy-tapir-orbits-3' });
+    const id = (await s.api('chrome-list')).browsers[0].id;
+    await s.api('chrome-forget', { id });
+    assert.strictEqual((await ext('status', {}, { token })).status, 401);
+  } finally { await s.close(); }
+});

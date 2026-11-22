@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<meta name="locket-app" content="1">
 <title>locket</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="locket.css">
@@ -21,9 +22,10 @@
 <div class="shell" id="shell" hidden>
   <nav class="side" aria-label="locket">
     <div class="brand"><canvas id="mini" class="px" aria-hidden="true"></canvas><b>locket</b></div>
+    <button class="addbig" data-act="new" title="Add a password (⌘N)"><span aria-hidden="true">+</span>Add a password</button>
     <div class="navs" id="navs"></div>
     <span class="grow"></span>
-    <button class="lockbtn" id="lockBtn" title="Lock (⌘L)"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>Lock</button>
+    <button class="lockbtn" id="lockBtn" title="Lock (⌘L)"><canvas id="lockball" class="px" aria-hidden="true"></canvas><span><b>Lock locket</b><small>Bastion curls up</small></span></button>
   </nav>
   <main class="work" id="work"></main>
 </div>
