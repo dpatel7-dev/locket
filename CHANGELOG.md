@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.1
+- On Windows, opening a link or a file now always works, even when the path has spaces or an `&` in it.
+
 ## 1.1.0
 - **locket in Chrome**: a Chrome extension. Click a username or password box on a website and your saved logins drop down (like Chrome's own). On sign-up pages it fills in a strong password. After you sign in or up, it asks **Save this password in locket?** (or **Update**). It only talks to locket on this computer, only fills on https pages, and only for the website each login was saved for. Set it up from **locket in Chrome**, or `locket chrome`.
 - **Accounts**: your logins sorted by the email (or username) you signed up with, with what needs fixing for each one.
