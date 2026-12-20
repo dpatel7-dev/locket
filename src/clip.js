@@ -45,7 +45,11 @@ $d.SetData([System.Windows.Forms.DataFormats]::UnicodeText, $text)
 $d.SetData('ExcludeClipboardContentFromMonitorProcessing', (& $no))
 $d.SetData('CanIncludeInClipboardHistory', (& $no))
 $d.SetData('CanUploadToCloudClipboard', (& $no))
-[System.Windows.Forms.Clipboard]::SetDataObject($d, $true, 5, 100)
+# (another program can have the clipboard open for a moment, clipboard history among them: try again)
+for ($i = 1; ; $i++) {
+  try { [System.Windows.Forms.Clipboard]::SetDataObject($d, $true, 10, 100); break }
+  catch { if ($i -ge 4) { throw }; Start-Sleep -Milliseconds 400 }
+}
 $mine = [LocketClip.Seq]::GetClipboardSequenceNumber()
 'ok'
 if ($secs -gt 0) {
@@ -60,10 +64,12 @@ function winCopy(text, clearAfter) {
     let child;
     try {
       child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
-        { stdio: ['pipe', 'pipe', 'ignore'], detached: true, windowsHide: true });
+        { stdio: ['pipe', 'pipe', 'pipe'], detached: true, windowsHide: true });
     } catch { resolve(false); return; }
     let done = false;
-    const finish = (ok) => { if (!done) { done = true; resolve(ok); } };
+    let said = '';
+    const finish = (ok) => { if (!done) { done = true; winCopy.problem = ok ? '' : said.trim().slice(0, 600); resolve(ok); } };
+    child.stderr.on('data', (d) => { said += d; });
     child.on('error', () => finish(false));
     child.stdout.on('data', (d) => { if (/ok/.test(String(d))) finish(true); });
     child.on('close', () => finish(false)); // (close, not exit: 'ok' may still be on its way when it exits)
@@ -86,4 +92,4 @@ function copy(text, { clearAfter = 30 } = {}) {
   });
 }
 
-module.exports = { copy, WIN_SCRIPT };
+module.exports = { copy, WIN_SCRIPT, winCopy };

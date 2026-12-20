@@ -282,7 +282,8 @@ test('Windows, for real: Windows Hello answers, the vault key is locked with you
     K.remove();
     assert.strictEqual(K.get(), null);
     const { execFileSync } = require('child_process');
-    assert.strictEqual(await require('../src/clip').copy('pässwörd-✓', { clearAfter: 0 }), true, 'copied');
+    const C = require('../src/clip');
+    assert.strictEqual(await C.copy('pässwörd-✓', { clearAfter: 0 }), true, `copied ${C.winCopy.problem || ''}`);
     const got = execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', "Add-Type -AssemblyName System.Windows.Forms; $d = [System.Windows.Forms.Clipboard]::GetDataObject(); [Console]::OutputEncoding = [Text.Encoding]::UTF8; ($d.GetFormats() -join ',') + '|' + $d.GetData('UnicodeText')"], { encoding: 'utf8' }).trim();
     assert.match(got, /CanIncludeInClipboardHistory/);
     assert.match(got, /\|pässwörd-✓$/, 'every letter');
