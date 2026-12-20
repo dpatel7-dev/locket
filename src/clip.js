@@ -66,7 +66,7 @@ function winCopy(text, clearAfter) {
     const finish = (ok) => { if (!done) { done = true; resolve(ok); } };
     child.on('error', () => finish(false));
     child.stdout.on('data', (d) => { if (/ok/.test(String(d))) finish(true); });
-    child.on('exit', () => finish(false));
+    child.on('close', () => finish(false)); // (close, not exit: 'ok' may still be on its way when it exits)
     child.stdin.end(Buffer.from(String(text), 'utf8').toString('base64'));
     setTimeout(() => finish(false), 15000);
     child.unref();
