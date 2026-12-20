@@ -58,7 +58,14 @@ if ($secs -gt 0) {
 }
 `;
 
-function winCopy(text, clearAfter) {
+/** Windows: copy, and try once more if it didn't work (another program can hold the clipboard for a moment). */
+async function winCopy(text, clearAfter) {
+  if (await winCopyOnce(text, clearAfter)) return true;
+  await new Promise((r) => setTimeout(r, 500));
+  return winCopyOnce(text, clearAfter);
+}
+
+function winCopyOnce(text, clearAfter) {
   return new Promise((resolve) => {
     const script = WIN_SCRIPT.replace('__SECS__', String(Math.max(0, Math.round(Number(clearAfter) || 0))));
     let child;
@@ -68,13 +75,14 @@ function winCopy(text, clearAfter) {
     } catch { resolve(false); return; }
     let done = false;
     let said = '';
-    const finish = (ok) => { if (!done) { done = true; winCopy.problem = ok ? '' : said.trim().slice(0, 600); resolve(ok); } };
+    let heard = '';
+    const finish = (ok, why = '') => { if (!done) { done = true; winCopy.problem = ok ? '' : [said.trim().slice(0, 600), heard.trim().slice(0, 200), why].filter(Boolean).join(' / '); resolve(ok); } };
     child.stderr.on('data', (d) => { said += d; });
-    child.on('error', () => finish(false));
-    child.stdout.on('data', (d) => { if (/ok/.test(String(d))) finish(true); });
-    child.on('close', () => finish(false)); // (close, not exit: 'ok' may still be on its way when it exits)
+    child.on('error', (e) => finish(false, e.message));
+    child.stdout.on('data', (d) => { heard += d; if (/ok/.test(heard)) finish(true); });
+    child.on('close', (code) => finish(false, `it stopped (${code})`)); // (close, not exit: 'ok' may still be on its way when it exits)
     child.stdin.end(Buffer.from(String(text), 'utf8').toString('base64'));
-    setTimeout(() => finish(false), 15000);
+    setTimeout(() => finish(false, 'no answer in 15 seconds'), 15000);
     child.unref();
   });
 }
