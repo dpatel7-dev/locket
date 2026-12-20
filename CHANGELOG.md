@@ -1,6 +1,7 @@
 # Changelog
 
 ## 1.2.2
+- Windows: uninstalling finishes even when it has its own copy of Node (Windows won't delete a program while it runs, so the last of it goes a moment after).
 - Windows: copying tries again when another program has the clipboard open for a moment (clipboard history does that).
 
 ## 1.2.1
