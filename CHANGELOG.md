@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.2
+- Windows: copying tries again when another program has the clipboard open for a moment (clipboard history does that).
+
 ## 1.2.1
 - Windows: copying a password no longer sometimes says it didn't work when it did (locket listened for the copier ending, not for its last word).
 
