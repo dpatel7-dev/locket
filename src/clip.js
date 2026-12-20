@@ -71,7 +71,7 @@ function winCopyOnce(text, clearAfter) {
     let child;
     try {
       child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
-        { stdio: ['pipe', 'pipe', 'pipe'], detached: true, windowsHide: true });
+        { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }); // (not detached: PowerShell with no console at all says nothing)
     } catch { resolve(false); return; }
     let done = false;
     let said = '';
