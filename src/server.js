@@ -10,6 +10,9 @@ const path = require('path');
 const Vault = require('./vault');
 const Local = require('./local');
 const Unlock = require('./unlock');
+const LOCK = Unlock.name(); // Touch ID on a Mac, Windows Hello on Windows
+const PC = process.platform === 'win32' ? 'PC' : 'Mac';
+const OSN = process.platform === 'win32' ? 'Windows' : 'macOS';
 const Keychain = require('./keychain');
 const Clip = require('./clip');
 const Importer = require('./importer');
@@ -65,7 +68,7 @@ async function start({ port, log = (s) => process.stdout.write(`${new Date().toL
     try {
       server = await Local.serve({
         port: p, secret: sec, web: WEB, header: 'x-locket',
-        config: (req, url) => ({ version: pkg.version, mac: process.platform === 'darwin', panel: url.searchParams.get('panel') === '1' }),
+        config: (req, url) => ({ version: pkg.version, mac: process.platform === 'darwin', hello: process.platform === 'win32', lock: LOCK, panel: url.searchParams.get('panel') === '1' }),
         api: (what, body) => api(what, body || {}),
         outside: (req, res, url, send) => chrome(req, url, send),
       });
@@ -124,7 +127,7 @@ async function start({ port, log = (s) => process.stdout.write(`${new Date().toL
     const out = (o) => { send(200, o); return true; };
     if (what === 'status') return out({ unlocked: !!key, touch: p.touch, version: pkg.version });
     if (what === 'unlock') {
-      if (!p.touch) { send(400, { error: 'Touch ID unlock is off. Open locket and type your master password.' }); return true; }
+      if (!p.touch) { send(400, { error: `${LOCK} unlock is off. Open locket and type your master password.` }); return true; }
       try { await api('unlock-touch', {}); return out({ unlocked: true }); } catch (e) { send(e.status || 400, { error: e.message }); return true; }
     }
     if (what === 'open') { require('./open').openWindow(server.url, { width: 1160, height: 780 }); return out({ ok: true }); }
@@ -194,11 +197,11 @@ async function start({ port, log = (s) => process.stdout.write(`${new Date().toL
       }
       case 'unlock-touch': {
         if (key) return { unlocked: true, ...view() };
-        if (!p.touch) throw oops('Touch ID unlock is off. Use your master password.');
-        const r = await Unlock.check('unlock your passwords');
-        if (!r.ok) throw oops(r.why === 'cancelled' ? 'Cancelled.' : r.why === 'unavailable' || r.why === 'not a Mac' ? "This Mac can't check Touch ID here. Use your master password." : `macOS said no (${r.why}).`, 401);
+        if (!p.touch) throw oops(`${LOCK} unlock is off. Use your master password.`);
+        const r = await Unlock.check('unlock your passwords', { app: 'locket' });
+        if (!r.ok) throw oops(r.why === 'cancelled' ? 'Cancelled.' : r.why === 'unavailable' || r.why === 'not a Mac' ? `This ${PC} can't check ${LOCK} here. Use your master password.` : `${OSN} said no (${r.why}).`, 401);
         const k = Keychain.get();
-        if (!k || !Vault.check(k)) { setPrefs({ touch: false }); throw oops('Touch ID unlock needs turning on again: unlock with your master password, then Settings › Touch ID.', 401); }
+        if (!k || !Vault.check(k)) { setPrefs({ touch: false }); throw oops(`${LOCK} unlock needs turning on again: unlock with your master password, then Settings › ${LOCK}.`, 401); }
         opened(k);
         k.fill(0);
         return { unlocked: true, ...view() };
@@ -291,9 +294,9 @@ async function start({ port, log = (s) => process.stdout.write(`${new Date().toL
       }
       case 'touch': {
         if (b.on) {
-          const r = await Unlock.check('turn on Touch ID for locket');
-          if (!r.ok) throw oops(r.why === 'cancelled' ? 'Nothing changed (you cancelled).' : r.why === 'unavailable' || r.why === 'not a Mac' ? "This Mac can't use Touch ID or its password here." : `macOS said no (${r.why}).`);
-          if (!Keychain.store(key)) throw oops("macOS's Keychain didn't take it. Touch ID unlock stays off.");
+          const r = await Unlock.check(`turn on ${LOCK} for locket`, { app: 'locket' });
+          if (!r.ok) throw oops(r.why === 'cancelled' ? 'Nothing changed (you cancelled).' : r.why === 'unavailable' || r.why === 'not a Mac' ? (process.platform === 'win32' ? "Windows Hello isn't set up on this PC. Set it up in Settings › Accounts › Sign-in options, then try again." : "This Mac can't use Touch ID or its password here.") : `${OSN} said no (${r.why}).`);
+          if (!Keychain.store(key)) throw oops(process.platform === 'win32' ? "Windows didn't lock the key away. Windows Hello unlock stays off." : "macOS's Keychain didn't take it. Touch ID unlock stays off.");
           return { prefs: setPrefs({ touch: true }) };
         }
         Keychain.remove();

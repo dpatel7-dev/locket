@@ -3,6 +3,10 @@
 // managers (magpie included) don't keep it, and it's wiped from the clipboard
 // after a while, unless you've copied something else since.
 //
+// On Windows the same: it's marked to stay out of Windows' clipboard history
+// (Windows + V), out of the cloud clipboard and out of clipboard managers
+// (magpie included), and wiped after a while.
+//
 // The password goes to the little helper program through its input, never as
 // a command argument (which other programs could see).
 
@@ -27,9 +31,53 @@ function run(argv) {
 }
 `;
 
-/** Copy (Mac): resolves true once it's on the clipboard. Elsewhere resolves false (the page copies instead). */
+// Windows: PowerShell, on its own clipboard thread (-STA), as Windows requires.
+// The password arrives as base64 on the input, so every letter survives.
+const WIN_SCRIPT = String.raw`
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -Namespace LocketClip -Name Seq -MemberDefinition '[DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();'
+$secs = __SECS__
+$text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd().Trim()))
+$no = { New-Object IO.MemoryStream (,[byte[]](0, 0, 0, 0)) }
+$d = New-Object System.Windows.Forms.DataObject
+$d.SetData([System.Windows.Forms.DataFormats]::UnicodeText, $text)
+$d.SetData('ExcludeClipboardContentFromMonitorProcessing', (& $no))
+$d.SetData('CanIncludeInClipboardHistory', (& $no))
+$d.SetData('CanUploadToCloudClipboard', (& $no))
+[System.Windows.Forms.Clipboard]::SetDataObject($d, $true, 5, 100)
+$mine = [LocketClip.Seq]::GetClipboardSequenceNumber()
+'ok'
+if ($secs -gt 0) {
+  Start-Sleep -Seconds $secs
+  if ([LocketClip.Seq]::GetClipboardSequenceNumber() -eq $mine) { [System.Windows.Forms.Clipboard]::Clear() }
+}
+`;
+
+function winCopy(text, clearAfter) {
+  return new Promise((resolve) => {
+    const script = WIN_SCRIPT.replace('__SECS__', String(Math.max(0, Math.round(Number(clearAfter) || 0))));
+    let child;
+    try {
+      child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
+        { stdio: ['pipe', 'pipe', 'ignore'], detached: true, windowsHide: true });
+    } catch { resolve(false); return; }
+    let done = false;
+    const finish = (ok) => { if (!done) { done = true; resolve(ok); } };
+    child.on('error', () => finish(false));
+    child.stdout.on('data', (d) => { if (/ok/.test(String(d))) finish(true); });
+    child.on('exit', () => finish(false));
+    child.stdin.end(Buffer.from(String(text), 'utf8').toString('base64'));
+    setTimeout(() => finish(false), 15000);
+    child.unref();
+  });
+}
+
+/** Copy (Mac and Windows): resolves true once it's on the clipboard. Elsewhere resolves false (the page copies instead). */
 function copy(text, { clearAfter = 30 } = {}) {
-  if (process.platform !== 'darwin' || process.env.LOCKET_NO_CLIP) return Promise.resolve(false);
+  if (process.env.LOCKET_NO_CLIP) return Promise.resolve(false);
+  if (process.platform === 'win32') return winCopy(text, clearAfter);
+  if (process.platform !== 'darwin') return Promise.resolve(false);
   return new Promise((resolve) => {
     const child = spawn('osascript', ['-l', 'JavaScript', '-e', SCRIPT, String(clearAfter)], { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
     child.on('error', () => resolve(false));
@@ -38,4 +86,4 @@ function copy(text, { clearAfter = 30 } = {}) {
   });
 }
 
-module.exports = { copy };
+module.exports = { copy, WIN_SCRIPT };

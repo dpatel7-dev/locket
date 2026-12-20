@@ -255,3 +255,38 @@ test('locket for Chrome: pairing with a code, then only the right website gets a
     assert.strictEqual((await ext('status', {}, { token })).status, 401);
   } finally { await s.close(); }
 });
+
+// ── Windows Hello ──
+
+test('Windows Hello: the question goes to Windows safely, whatever it says', () => {
+  const U = require('../src/unlock');
+  const s = U.helloScript('ask', "locket: unlock Sam's passwords");
+  assert.match(s, /RequestVerificationAsync\('locket: unlock Sam''s passwords'\)/);
+  assert.match(U.helloScript('check'), /'check' -eq 'check'/);
+  assert.strictEqual(typeof U.name(), 'string');
+});
+
+test('Windows, for real: Windows Hello answers, the vault key is locked with your sign-in, and a copied password stays out of clipboard history', { skip: process.platform !== 'win32' && 'only on Windows' }, async () => {
+  const saved = { home: process.env.LOCKET_HOME, kc: process.env.LOCKET_KEYCHAIN_FAKE, fake: process.env.UNLOCK_FAKE };
+  delete process.env.LOCKET_KEYCHAIN_FAKE; delete process.env.UNLOCK_FAKE; delete process.env.LOCKET_NO_CLIP;
+  process.env.LOCKET_HOME = tmp();
+  try {
+    const a = require('../src/unlock').available();
+    assert.strictEqual(typeof a.hello, 'boolean', `Windows answered (${a.state || 'no state'})`);
+    const K = require('../src/keychain');
+    const key = require('crypto').randomBytes(32);
+    assert.strictEqual(K.store(key), true, 'locked away');
+    const file = path.join(process.env.LOCKET_HOME, 'hello.key');
+    assert.ok(!fs.readFileSync(file, 'utf8').includes(key.toString('base64')), 'not kept as it is');
+    assert.ok(K.get().equals(key), 'and back');
+    K.remove();
+    assert.strictEqual(K.get(), null);
+    const { execFileSync } = require('child_process');
+    assert.strictEqual(await require('../src/clip').copy('pässwörd-✓', { clearAfter: 0 }), true, 'copied');
+    const got = execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', "Add-Type -AssemblyName System.Windows.Forms; $d = [System.Windows.Forms.Clipboard]::GetDataObject(); [Console]::OutputEncoding = [Text.Encoding]::UTF8; ($d.GetFormats() -join ',') + '|' + $d.GetData('UnicodeText')"], { encoding: 'utf8' }).trim();
+    assert.match(got, /CanIncludeInClipboardHistory/);
+    assert.match(got, /\|pässwörd-✓$/, 'every letter');
+  } finally {
+    for (const [k, v] of [['LOCKET_HOME', saved.home], ['LOCKET_KEYCHAIN_FAKE', saved.kc], ['UNLOCK_FAKE', saved.fake]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+});

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+- **Windows Hello**: on Windows, unlock locket with your face, fingerprint or PIN instead of your master password (Settings › Unlock with Windows Hello). The vault key is locked with your Windows sign-in, and only comes out after Windows Hello says it's you. `locket hello off` turns it off.
+- On Windows, a copied password stays out of Windows' clipboard history (Windows + V), the cloud clipboard and clipboard managers, and is wiped from the clipboard after a while, like on a Mac.
+
 ## 1.1.1
 - On Windows, opening a link or a file now always works, even when the path has spaces or an `&` in it.
 

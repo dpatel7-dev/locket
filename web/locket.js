@@ -4,6 +4,7 @@
 (function () {
   'use strict';
   var C = JSON.parse(document.getElementById('config').textContent);
+  var LOCK = C.lock || (C.hello ? 'Windows Hello' : 'Touch ID');
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var PANEL = /[?&]panel=1/.test(location.search);
@@ -142,7 +143,7 @@
       $('#gateBody').innerHTML = '<h1>locket is locked</h1><p>' + (PANEL ? 'Unlock to copy a password.' : 'Bastion curled up to keep your passwords safe.') + '</p>' +
         '<form class="card" id="unlockForm" autocomplete="off">' +
         '<div class="row"><label class="box pw"><input type="password" id="master" placeholder="Master password" aria-label="Master password" autocomplete="current-password"></label><button class="btn go" type="submit">Unlock</button></div>' +
-        (st.touch ? '<button type="button" class="btn light" id="touchBtn" style="width:100%;margin-top:10px">Unlock with Touch ID</button>' : '') +
+        (st.touch ? '<button type="button" class="btn light" id="touchBtn" style="width:100%;margin-top:10px">Unlock with ' + LOCK + '</button>' : '') +
         '<div class="msg" id="gateMsg">' + (st.wait ? 'Too many tries: wait ' + st.wait + ' seconds.' : '') + '</div>' +
         (st.hint ? '<div class="alt"><button type="button" class="link" id="hintBtn">Show my hint</button></div>' : '') + '</form>';
       $('#unlockForm').addEventListener('submit', function (ev) {
@@ -367,7 +368,7 @@
     return '<div class="welcome"><h2>' + (S.fresh ? 'Your vault is ready' : 'Nothing here yet') + '</h2><p>Add the passwords you already have, and locket keeps them locked up. Here\'s where to start:</p><div class="steps">' +
       '<button data-view="import">' + I.plus + '<span><b>Bring in the passwords Chrome or Safari saved</b><span>A few clicks, and they\'re all here.</span></span></button>' +
       '<button data-act="new">' + I.plus + '<span><b>Add one yourself</b><span>A website, your username and the password.</span></span></button>' +
-      (C.mac ? '<button data-view="settings">' + I.ok + '<span><b>Unlock with Touch ID</b><span>So you only type your master password now and then.</span></span></button>' : '') +
+      (C.mac || C.hello ? '<button data-view="settings">' + I.ok + '<span><b>Unlock with ' + LOCK + '</b><span>So you only type your master password now and then.</span></span></button>' : '') +
       '</div></div>';
   }
 
@@ -538,7 +539,10 @@
     var p = S.prefs;
     var sel = function (id, cur, opts) { return '<select id="' + id + '">' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>'; };
     $('#tool').innerHTML = '<div class="tool">' + toolHead('settings') + '<h2>Settings</h2><p>locket keeps everything on this computer, locked with your master password.</p>' +
-      (C.mac ? '<div class="setting"><span><b>Unlock with Touch ID</b><span class="small">Touch the fingerprint reader (or type your Mac\'s password) instead of your master password. It\'s Apple\'s own check, the one that unlocks your Mac, so a photo can\'t fool it. Your vault key is kept in your Mac\'s Keychain for this. You\'ll still need your master password if you turn this off, or on a new Mac.</span></span><label class="switch"><input type="checkbox" id="touch"' + (p.touch ? ' checked' : '') + ' aria-label="Unlock with Touch ID"><i></i></label></div>' : '') +
+      (C.mac || C.hello ? '<div class="setting"><span><b>Unlock with ' + LOCK + '</b><span class="small">' + (C.hello
+        ? 'Your face, fingerprint or PIN instead of your master password. It\'s Windows\' own check, the one that signs you in to Windows, so a photo can\'t fool it. Your vault key is locked with your Windows sign-in for this. You\'ll still need your master password if you turn this off, or on a new PC.'
+        : 'Touch the fingerprint reader (or type your Mac\'s password) instead of your master password. It\'s Apple\'s own check, the one that unlocks your Mac, so a photo can\'t fool it. Your vault key is kept in your Mac\'s Keychain for this. You\'ll still need your master password if you turn this off, or on a new Mac.') +
+        '</span></span><label class="switch"><input type="checkbox" id="touch"' + (p.touch ? ' checked' : '') + ' aria-label="Unlock with ' + LOCK + '"><i></i></label></div>' : '') +
       '<div class="setting"><span><b>Lock after</b><span class="small">locket locks itself when you haven\'t used it for this long.</span></span>' + sel('lockAfter', p.lockAfter, [[1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [240, '4 hours']]) + '</div>' +
       '<div class="setting"><span><b>Clear copied passwords after</b><span class="small">So a password doesn\'t sit on the clipboard. (On a Mac, clipboard keepers like magpie are told not to keep it at all.)</span></span>' + sel('clearAfter', p.clearAfter, [[10, '10 seconds'], [30, '30 seconds'], [60, '1 minute'], [0, 'Never']]) + '</div>' +
       '<h3>Change your master password</h3><form class="formcard" id="cmForm" autocomplete="off">' +
@@ -553,7 +557,7 @@
     if (t) t.addEventListener('change', function () {
       var on = t.checked;
       if (on) toast('Look for the box from macOS…');
-      api('touch', { on: on }).then(function (r) { take(r); toast(on ? 'Touch ID unlock is on' : 'Touch ID unlock is off'); }).catch(function (e) { t.checked = !on; toast(e.message); });
+      api('touch', { on: on }).then(function (r) { take(r); toast(LOCK + (on ? ' unlock is on' : ' unlock is off')); }).catch(function (e) { t.checked = !on; toast(e.message); });
     });
     $('#lockAfter').addEventListener('change', function () { api('prefs', { lockAfter: Number(this.value) }).then(take).then(function () { toast('Saved'); }); });
     $('#clearAfter').addEventListener('change', function () { api('prefs', { clearAfter: Number(this.value) }).then(take).then(function () { toast('Saved'); }); });

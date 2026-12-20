@@ -9,7 +9,7 @@
 
 **locket keeps all your passwords, locked with one master password, and makes them easy to use.**
 Copy a password with one click (it clears itself off the clipboard), make strong new ones, see
-2-step codes, and find out which passwords are weak, used twice, or leaked. Unlock with Touch ID.
+2-step codes, and find out which passwords are weak, used twice, or leaked. Unlock with Touch ID on a Mac, or Windows Hello (your face, fingerprint or PIN) on Windows.
 
 Bastion the armadillo potters about the desert at the bottom of the window, and curls up into a ball
 when locket locks.
@@ -81,6 +81,17 @@ in your Mac's login Keychain and only takes it out after Touch ID says it's you.
 anyone at your Mac who isn't you; it doesn't stop a program you run yourself from reading your
 Keychain. If that worries you, leave Touch ID off. `locket touchid off` turns it off.
 
+
+### Windows Hello
+
+On Windows, **Settings › Unlock with Windows Hello** does the same with your face, fingerprint or
+PIN: Windows' own check, the one that signs you in, so a photo can't fool it. locket keeps the vault
+key locked with your Windows sign-in (Windows' Data Protection, in `~/.locket/hello.key`) and only
+unlocks it after Windows Hello says it's you. Set Windows Hello up first in Settings › Accounts ›
+Sign-in options. `locket hello off` turns it off.
+
+Passwords you copy on Windows stay out of Windows' clipboard history (Windows + V), the cloud
+clipboard and clipboard managers, and are wiped after a while, like on a Mac.
 ### The leak check
 
 **Check-up › Check for leaks** compares your passwords with billions of leaked ones, using

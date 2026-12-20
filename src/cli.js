@@ -17,6 +17,8 @@ const bad = (s) => A.paint(s, { fg: '#ff7a8a' });
 const dim = (s) => A.paint(s, { fg: '#8a8990' });
 const bold = (s) => A.paint(s, { bold: true });
 const MAC = process.platform === 'darwin';
+const WIN = process.platform === 'win32';
+const LOCK = WIN ? 'Windows Hello' : 'Touch ID'; // the computer's own "is it you?" check
 
 const HELP = `
   locket: your passwords, locked with one master password.
@@ -29,7 +31,7 @@ const HELP = `
   locket import <file>    bring passwords in from Chrome, Safari, Firefox, Bitwarden, 1Password, LastPass
   locket lock             lock it now
   locket chrome           put locket for Chrome in your home folder, with the steps to add it
-  locket touchid off      stop using Touch ID to unlock
+  locket touchid off      stop using Touch ID (Windows Hello on Windows) to unlock
   locket doctor           check every part, if something doesn't work
   locket off · update · uninstall · help · --version
 `;
@@ -79,10 +81,10 @@ function line(q) {
 async function openHere() {
   if (!Vault.exists()) throw new Error('locket has no vault yet. Open locket to make one: locket');
   const prefs = require('./server').prefs();
-  if (prefs.touch && MAC) {
-    const r = await require('./unlock').check('unlock your passwords');
+  if (prefs.touch && (MAC || WIN)) {
+    const r = await require('./unlock').check('unlock your passwords', { app: 'locket' });
     if (r.ok) { const k = require('./keychain').get(); if (k && Vault.check(k)) return k; }
-    else if (r.why === 'cancelled') out(dim('  (Touch ID cancelled: type your master password instead.)'));
+    else if (r.why === 'cancelled') out(dim(`  (${LOCK} cancelled: type your master password instead.)`));
   }
   for (let tries = 0; tries < 3; tries++) {
     const m = await hidden(`  ${orange('Master password')}: `);
@@ -256,11 +258,11 @@ async function main(argv) {
       if (MAC) require('child_process').spawn('open', ['-R', path.join(where, 'manifest.json')], { stdio: 'ignore', detached: true }).unref();
       return;
     }
-    case 'touchid': case 'touch': {
-      if (rest[0] !== 'off') { out(`  Touch ID unlock is ${require('./server').prefs().touch ? ok('on') : dim('off')}. ${dim('Turn it on in locket › Settings. Turn it off: locket touchid off')}`); return; }
+    case 'touchid': case 'touch': case 'hello': {
+      if (rest[0] !== 'off') { out(`  ${LOCK} unlock is ${require('./server').prefs().touch ? ok('on') : dim('off')}. ${dim(`Turn it on in locket › Settings. Turn it off: locket ${WIN ? 'hello' : 'touchid'} off`)}`); return; }
       require('./keychain').remove();
       require('./server').setPrefs({ touch: false });
-      out(`  ${ok('✓')} Touch ID unlock is off. locket asks for your master password.`);
+      out(`  ${ok('✓')} ${LOCK} unlock is off. locket asks for your master password.`);
       return;
     }
     case 'doctor': case 'check': return doctor();
@@ -287,6 +289,12 @@ async function doctor() {
   const r = await running();
   if (r) { const st = await ask(r, 'status', {}).catch(() => null); yes(`locket is running (port ${r.port})${st ? `, ${st.unlocked ? 'unlocked' : 'locked'}` : ''}.`); }
   else out(`  ${dim('·')} locket isn't running right now. ${dim("That's fine: it starts when you open it.")}`);
+  if (WIN) {
+    const prefs = require('./server').prefs();
+    const t = require('./unlock').available();
+    if (prefs.touch) { if (t.hello) yes('Windows Hello unlock is on.'); else no("Windows Hello unlock is on, but Windows Hello isn't set up on this PC.", 'Set it up in Settings › Accounts › Sign-in options, use your master password, or: locket hello off'); }
+    else out(`  ${dim('·')} Windows Hello unlock is off.${t.hello ? dim(' Turn it on in locket › Settings.') : ''}`);
+  }
   if (MAC) {
     const prefs = require('./server').prefs();
     const t = require('./unlock').available();
